@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Puzzle Caméra</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow-x: hidden;
+      background: #111;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 1.5rem;
+      gap: 1rem;
+    }
+
+    h1 {
+      color: #fff;
+      font-family: sans-serif;
+      font-size: 1.8rem;
+    }
+
+    /* ── Guide ── */
+    #guide {
+      width: 100%;
+      max-width: 640px;
+      background: #1a1a1a;
+      border-radius: 16px;
+      border: 1px solid #333;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.2rem;
+    }
+
+    #guide h2 {
+      color: #fff;
+      font-family: sans-serif;
+      font-size: 1.3rem;
+      text-align: center;
+    }
+
+    .steps {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .step {
+      display: flex;
+      align-items: flex-start;
+      gap: 1rem;
+      background: #222;
+      border-radius: 10px;
+      padding: 0.8rem 1rem;
+    }
+
+    .step .icon {
+      font-size: 2rem;
+      flex-shrink: 0;
+    }
+
+    .step strong {
+      color: #e63946;
+      font-family: sans-serif;
+      font-size: 0.95rem;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .step p {
+      color: #aaa;
+      font-family: sans-serif;
+      font-size: 0.85rem;
+      line-height: 1.5;
+    }
+
+    #startGuideBtn {
+      align-self: center;
+      padding: 12px 32px;
+      font-size: 1rem;
+    }
+
+    /* ── Jeu ── */
+    #game {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+      width: 100%;
+    }
+
+    #zone {
+      position: relative;
+      width: 100%;
+      max-width: 640px;
+    }
+
+    video {
+      width: 100%;
+      max-height: 80vh;
+      object-fit: cover;
+      border-radius: 12px;
+      transform: scaleX(-1);
+      display: block;
+    }
+
+    canvas#overlay {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    #status {
+      color: #aaa;
+      font-family: sans-serif;
+      font-size: 14px;
+      text-align: center;
+      padding: 0 1rem;
+    }
+
+    #countdown {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 12rem;
+      font-weight: bold;
+      color: #e63946;
+      font-family: sans-serif;
+      display: none;
+      z-index: 999;
+      text-shadow: 0 0 40px #e63946;
+      pointer-events: none;
+    }
+
+    #preview {
+      width: 100%;
+      max-width: 640px;
+      border-radius: 12px;
+      border: 2px solid #2ecc71;
+      display: none;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+      width: 100%;
+      padding: 0 1rem;
+    }
+
+    button {
+      padding: 10px 24px;
+      background: #e63946;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 15px;
+      cursor: pointer;
+      font-family: sans-serif;
+    }
+
+    button:hover { background: #c1121f; }
+
+    #puzzleGrid {
+      display: none;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      width: 100%;
+      max-width: 490px;
+      background: #222;
+      border: 3px solid #333;
+      border-radius: 8px;
+      padding: 4px;
+    }
+
+    .cell {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      overflow: hidden;
+      cursor: grab;
+      border-radius: 4px;
+      border: 2px solid transparent;
+      box-sizing: border-box;
+      transition: border 0.2s;
+    }
+
+    .cell canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .cell.correct { border: 2px solid #2ecc71; }
+    .cell.over { border: 2px dashed #e63946; opacity: 0.8; }
+    .cell.dragging { opacity: 0.4; }
+
+    #winMsg {
+      display: none;
+      font-size: 2rem;
+      color: #2ecc71;
+      font-weight: bold;
+      font-family: sans-serif;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>📷 Puzzle Caméra</h1>
+
+  <!-- ── Guide ── -->
+  <div id="guide">
+    <h2>🎮 Comment jouer ?</h2>
+    <div class="steps">
+      <div class="step">
+        <span class="icon">👐</span>
+        <div>
+          <strong>Étape 1 — Lève tes mains</strong>
+          <p>Lève tes deux mains devant la caméra. Un cadre vert pointillé apparaît entre tes deux index.</p>
+        </div>
+      </div>
+      <div class="step">
+        <span class="icon">📐</span>
+        <div>
+          <strong>Étape 2 — Ajuste le cadre</strong>
+          <p>Écarte ou rapproche tes mains pour agrandir ou rétrécir le cadre autour de la zone à capturer.</p>
+        </div>
+      </div>
+      <div class="step">
+        <span class="icon">✊</span>
+        <div>
+          <strong>Étape 3 — Capture</strong>
+          <p>Ferme les deux poings ✊✊ — le cadre devient rouge et un compte à rebours 3...2...1 se lance. Garde les poings fermés !</p>
+        </div>
+      </div>
+      <div class="step">
+        <span class="icon">🧩</span>
+        <div>
+          <strong>Étape 4 — Résous le puzzle</strong>
+          <p>La photo capturée se découpe en 9 pièces mélangées. Clique sur "Créer le puzzle" puis glisse les pièces dans le bon ordre !</p>
+        </div>
+      </div>
+      <div class="step">
+        <span class="icon">🏆</span>
+        <div>
+          <strong>Étape 5 — Victoire !</strong>
+          <p>Quand toutes les pièces sont correctement placées, leur bordure devient verte et tu gagnes 🎉</p>
+        </div>
+      </div>
+    </div>
+    <button id="startGuideBtn">🎯 C'est parti !</button>
+  </div>
+
+  <!-- ── Jeu ── -->
+  <div id="game">
+    <div id="zone">
+      <video id="video" autoplay playsinline></video>
+      <canvas id="overlay"></canvas>
+    </div>
+
+    <div id="countdown"></div>
+
+    <button id="startBtn">Activer la caméra</button>
+    <p id="status">En attente...</p>
+
+    <img id="preview" alt="photo capturée" />
+
+    <div class="btn-row">
+      <button id="retakeBtn" style="display:none">🔄 Recommencer</button>
+      <button id="puzzleBtn" style="display:none">🧩 Créer le puzzle</button>
+    </div>
+
+    <p id="winMsg">🎉 Bravo ! Tu as reconstitué la photo !</p>
+    <div id="puzzleGrid"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3/camera_utils.js" crossorigin="anonymous"></script>
+
+  <script>
+    const video = document.getElementById('video');
+    const overlay = document.getElementById('overlay');
+    const ctx = overlay.getContext('2d');
+    const statusEl = document.getElementById('status');
+    const startBtn = document.getElementById('startBtn');
+    const countdownEl = document.getElementById('countdown');
+    const preview = document.getElementById('preview');
+    const retakeBtn = document.getElementById('retakeBtn');
+    const puzzleBtn = document.getElementById('puzzleBtn');
+    const puzzleGrid = document.getElementById('puzzleGrid');
+    const winMsg = document.getElementById('winMsg');
+    const guide = document.getElementById('guide');
+    const game = document.getElementById('game');
+
+    let captureReady = false;
+    let capturing = false;
+    let countdownTimer = null;
+    let draggedPiece = null;
+    let capturedCanvas = null;
+
+    // ── Guide → Jeu ──
+    document.getElementById('startGuideBtn').addEventListener('click', () => {
+      guide.style.display = 'none';
+      game.style.display = 'flex';
+    });
+
+    // ── Caméra ──
+    startBtn.addEventListener('click', async () => {
+      statusEl.textContent = 'Démarrage caméra...';
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      video.srcObject = stream;
+      startBtn.style.display = 'none';
+      startMediaPipe();
+    });
+
+    // ── MediaPipe ──
+    function startMediaPipe() {
+      const hands = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/${file}`
+      });
+
+      hands.setOptions({
+        maxNumHands: 2,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.7,
+        minTrackingConfidence: 0.5
+      });
+
+      hands.onResults((results) => {
+        overlay.width = video.videoWidth;
+        overlay.height = video.videoHeight;
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+        window._lastHands = results.multiHandLandmarks;
+
+        if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+          statusEl.textContent = 'Lève tes deux mains !';
+          captureReady = false;
+          clearCountdown();
+          return;
+        }
+
+        results.multiHandLandmarks.forEach((hand, hi) => {
+          const color = hi === 0 ? '#2ecc71' : '#e63946';
+          hand.forEach((point) => {
+            const x = (1 - point.x) * overlay.width;
+            const y = point.y * overlay.height;
+            ctx.beginPath();
+            ctx.arc(x, y, 5, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+          });
+
+          const ix = (1 - hand[8].x) * overlay.width;
+          const iy = hand[8].y * overlay.height;
+          ctx.beginPath();
+          ctx.arc(ix, iy, 14, 0, Math.PI * 2);
+          ctx.fillStyle = '#fff';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(ix, iy, 10, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+        });
+
+        if (results.multiHandLandmarks.length === 2) {
+          const h1 = results.multiHandLandmarks[0];
+          const h2 = results.multiHandLandmarks[1];
+
+          const x1 = (1 - h1[8].x) * overlay.width;
+          const y1 = h1[8].y * overlay.height;
+          const x2 = (1 - h2[8].x) * overlay.width;
+          const y2 = h2[8].y * overlay.height;
+
+          const fist1 = isFist(h1);
+          const fist2 = isFist(h2);
+          const color = (fist1 && fist2) ? '#e63946' : '#2ecc71';
+
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 3;
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 12;
+          ctx.setLineDash(fist1 && fist2 ? [] : [8, 4]);
+          ctx.strokeRect(
+            Math.min(x1, x2), Math.min(y1, y2),
+            Math.abs(x2 - x1), Math.abs(y2 - y1)
+          );
+          ctx.setLineDash([]);
+          ctx.shadowBlur = 0;
+
+          if (fist1 && fist2 && !capturing) {
+            if (!captureReady) {
+              captureReady = true;
+              statusEl.textContent = 'Garde les poings fermés...';
+              startCountdown();
+            }
+          } else if (!fist1 || !fist2) {
+            captureReady = false;
+            clearCountdown();
+            statusEl.textContent = '✊ Ferme les deux poings pour capturer !';
+          }
+        } else {
+          statusEl.textContent = 'Lève tes deux mains !';
+          captureReady = false;
+          clearCountdown();
+        }
+      });
+
+      const camera = new Camera(video, {
+        onFrame: async () => {
+          await hands.send({ image: video });
+        },
+        width: 640,
+        height: 480
+      });
+
+      camera.start().then(() => {
+        statusEl.textContent = '👐 Mains ouvertes = cadre | ✊ Deux poings = capture !';
+      });
+    }
+
+    // ── Poing ──
+    function isFist(landmarks) {
+      const tips = [8, 12, 16, 20];
+      const pips = [6, 10, 14, 18];
+      let folded = 0;
+      for (let i = 0; i < tips.length; i++) {
+        if (landmarks[tips[i]].y > landmarks[pips[i]].y) folded++;
+      }
+      return folded >= 3;
+    }
+
+    // ── Countdown ──
+    function startCountdown() {
+      let count = 3;
+      countdownEl.style.display = 'block';
+      countdownEl.textContent = count;
+      countdownTimer = setInterval(() => {
+        count--;
+        if (count > 0) {
+          countdownEl.textContent = count;
+        } else {
+          clearInterval(countdownTimer);
+          countdownTimer = null;
+          countdownEl.style.display = 'none';
+          capturing = true;
+          capturePhoto();
+        }
+      }, 1000);
+    }
+
+    function clearCountdown() {
+      if (countdownTimer) {
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+      }
+      countdownEl.style.display = 'none';
+    }
+
+    // ── Capture ──
+    function capturePhoto() {
+      const vidW = video.videoWidth;
+      const vidH = video.videoHeight;
+      const lastHands = window._lastHands;
+
+      capturedCanvas = document.createElement('canvas');
+
+      if (!lastHands || lastHands.length < 2) {
+        capturedCanvas.width = vidW;
+        capturedCanvas.height = vidH;
+        const c = capturedCanvas.getContext('2d');
+        c.translate(vidW, 0);
+        c.scale(-1, 1);
+        c.drawImage(video, 0, 0);
+      } else {
+        const h1 = lastHands[0];
+        const h2 = lastHands[1];
+        const rx1 = h1[8].x * vidW;
+        const ry1 = h1[8].y * vidH;
+        const rx2 = h2[8].x * vidW;
+        const ry2 = h2[8].y * vidH;
+
+        const cropX = Math.min(rx1, rx2);
+        const cropY = Math.min(ry1, ry2);
+        const cropW = Math.abs(rx2 - rx1);
+        const cropH = Math.abs(ry2 - ry1);
+
+        capturedCanvas.width = cropW;
+        capturedCanvas.height = cropH;
+        const c = capturedCanvas.getContext('2d');
+        c.translate(cropW, 0);
+        c.scale(-1, 1);
+        c.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+      }
+
+      preview.src = capturedCanvas.toDataURL('image/png');
+      preview.style.display = 'block';
+      video.style.display = 'none';
+      overlay.style.display = 'none';
+      retakeBtn.style.display = 'block';
+      puzzleBtn.style.display = 'block';
+      statusEl.textContent = '✅ Photo capturée ! Clique sur "Créer le puzzle".';
+    }
+
+    // ── Recommencer ──
+    retakeBtn.addEventListener('click', () => {
+      preview.style.display = 'none';
+      video.style.display = 'block';
+      overlay.style.display = 'block';
+      retakeBtn.style.display = 'none';
+      puzzleBtn.style.display = 'none';
+      puzzleGrid.style.display = 'none';
+      puzzleGrid.innerHTML = '';
+      winMsg.style.display = 'none';
+      capturing = false;
+      captureReady = false;
+      capturedCanvas = null;
+      clearCountdown();
+      statusEl.textContent = '👐 Mains ouvertes = cadre | ✊ Deux poings = capture !';
+    });
+
+    // ── Créer le puzzle ──
+    puzzleBtn.addEventListener('click', () => {
+      preview.style.display = 'none';
+      puzzleBtn.style.display = 'none';
+      winMsg.style.display = 'none';
+      puzzleGrid.innerHTML = '';
+
+      const COLS = 3;
+      const ROWS = 3;
+
+      const imgW = capturedCanvas.width;
+      const imgH = capturedCanvas.height;
+      const pieceW = imgW / COLS;
+      const pieceH = imgH / ROWS;
+
+      const gridSize = Math.min(window.innerWidth - 32, 490);
+      const PIECE_W = Math.floor(gridSize / COLS);
+      const PIECE_H = PIECE_W;
+
+      const pieces = [];
+      for (let row = 0; row < ROWS; row++) {
+        for (let col = 0; col < COLS; col++) {
+          const pc = document.createElement('canvas');
+          pc.width = PIECE_W;
+          pc.height = PIECE_H;
+          pc.getContext('2d').drawImage(
+            capturedCanvas,
+            col * pieceW, row * pieceH, pieceW, pieceH,
+            0, 0, PIECE_W, PIECE_H
+          );
+          pieces.push({ canvas: pc, correctIndex: row * COLS + col });
+        }
+      }
+
+      pieces.sort(() => Math.random() - 0.5);
+      puzzleGrid.style.display = 'grid';
+      puzzleGrid.style.maxWidth = gridSize + 'px';
+
+      pieces.forEach((piece, i) => {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.dataset.slotIndex = i;
+        cell.dataset.correctIndex = piece.correctIndex;
+        cell.draggable = true;
+        cell.appendChild(piece.canvas);
+
+        cell.addEventListener('dragstart', () => {
+          draggedPiece = cell;
+          setTimeout(() => cell.classList.add('dragging'), 0);
+        });
+        cell.addEventListener('dragend', () => {
+          cell.classList.remove('dragging');
+          draggedPiece = null;
+        });
+        cell.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          cell.classList.add('over');
+        });
+        cell.addEventListener('dragleave', () => {
+          cell.classList.remove('over');
+        });
+        cell.addEventListener('drop', (e) => {
+          e.preventDefault();
+          cell.classList.remove('over');
+          if (!draggedPiece || draggedPiece === cell) return;
+
+          const draggedCanvas = draggedPiece.querySelector('canvas');
+          const targetCanvas = cell.querySelector('canvas');
+          const draggedCorrect = draggedPiece.dataset.correctIndex;
+          const targetCorrect = cell.dataset.correctIndex;
+
+          draggedPiece.appendChild(targetCanvas);
+          draggedPiece.dataset.correctIndex = targetCorrect;
+          cell.appendChild(draggedCanvas);
+          cell.dataset.correctIndex = draggedCorrect;
+
+          recheckAll();
+          checkWin();
+        });
+
+        puzzleGrid.appendChild(cell);
+      });
+
+      recheckAll();
+      retakeBtn.style.display = 'block';
+      statusEl.textContent = '🧩 Glisse les pièces pour reconstituer la photo !';
+    });
+
+    function recheckAll() {
+      document.querySelectorAll('.cell').forEach((cell) => {
+        const correct = parseInt(cell.dataset.correctIndex) === parseInt(cell.dataset.slotIndex);
+        cell.classList.toggle('correct', correct);
+      });
+    }
+
+    function checkWin() {
+      const cells = document.querySelectorAll('.cell');
+      const allCorrect = [...cells].every(cell =>
+        parseInt(cell.dataset.correctIndex) === parseInt(cell.dataset.slotIndex)
+      );
+      if (allCorrect) {
+        winMsg.style.display = 'block';
+        statusEl.textContent = '🎉 Bravo ! Tu as reconstitué la photo !';
+      }
+    }
+  </script>
+</body>
+</html>
